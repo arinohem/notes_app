@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Notes" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <title>Notes</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar" aria-label="Menu">
+        <div class="sidebar-head">Notes</div>
+        <button class="menu-item active" data-view="all">All notes <span id="noteCount" class="muted"></span></button>
+        <button class="menu-item" data-view="trash">Trash</button>
+        <hr />
+        <button class="menu-item" id="exportButton">Export backup (JSON)</button>
+        <button class="menu-item" id="importButton">Restore from backup…</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden />
+        <p class="sidebar-note">Notes are stored on this device only. Dropbox sync comes in the next phase; until then, export a backup now and then.</p>
+      </aside>
+      <div id="scrim"></div>
+
+      <section id="listPane">
+        <header class="bar">
+          <button id="menuButton" class="icon-btn" aria-label="Menu" title="Menu">
+            <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+          </button>
+          <input id="search" type="search" placeholder="Search" autocomplete="off" aria-label="Search notes" />
+          <button id="newButton" class="icon-btn" aria-label="New note" title="New note">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+        </header>
+        <div class="sortbar">
+          <button id="sortLabel" class="link-btn"></button>
+          <button id="emptyTrash" class="link-btn danger" hidden>Empty trash</button>
+          <div id="sortMenu" class="popup" hidden></div>
+        </div>
+        <ul id="noteList"></ul>
+        <p id="emptyList" class="empty" hidden></p>
+      </section>
+
+      <section id="editorPane">
+        <header class="bar">
+          <button id="backButton" class="icon-btn" aria-label="Back to list" title="Back">
+            <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <div class="spacer"></div>
+          <button id="pinButton" class="icon-btn" aria-label="Pin to top" title="Pin to top" hidden>
+            <svg viewBox="0 0 24 24" class="fill"><path d="M9 3h6l-1 5 3 3v2h-4v6l-1 2-1-2v-6H7v-2l3-3z" /></svg>
+          </button>
+          <button id="trashButton" class="icon-btn" aria-label="Move to trash" title="Move to trash" hidden>
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+          </button>
+          <button id="restoreButton" class="text-btn" hidden>Restore</button>
+          <button id="deleteForeverButton" class="text-btn danger" hidden>Delete forever</button>
+        </header>
+        <div id="editorWrap">
+          <div id="editorHost" hidden></div>
+          <button id="linkButton" class="link-pill" hidden>Open link ↗</button>
+          <div id="trashPreview" hidden></div>
+          <p id="editorEmpty" class="empty">Select a note, or tap + to write one.</p>
+        </div>
+      </section>
+    </div>
+    <div id="toast" role="status" hidden></div>
+    <div id="updateBanner" hidden>A new version is available. <button id="updateButton" class="text-btn">Reload</button></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

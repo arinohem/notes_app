@@ -1,0 +1,472 @@
+import './style.css';
+import { createNote, titleOf, previewOf, visibleNotes, formatDate, SORTS } from './model.js';
+import * as store from './store.js';
+import { createEditor } from './editor.js';
+import { exportPayload, mergeImport } from './backup.js';
+import { registerSW } from 'virtual:pwa-register';
+
+const $ = (id) => document.getElementById(id);
+const app = $('app');
+const listEl = $('noteList');
+const searchEl = $('search');
+const narrow = window.matchMedia('(max-width: 720px)');
+
+const state = {
+  notes: new Map(),
+  current: null, // id of the open note
+  view: 'all', // 'all' | 'trash'
+  query: '',
+  sort: { by: 'modified', dir: 'desc' },
+};
+
+// ---- Saving ----------------------------------------------------------------
+
+const dirtyNotes = new Set();
+let saveTimer = null;
+let posTimer = null;
+
+function scheduleSave(id) {
+  dirtyNotes.add(id);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushNotes, 400);
+}
+
+async function flushNotes() {
+  clearTimeout(saveTimer);
+  const ids = [...dirtyNotes];
+  dirtyNotes.clear();
+  await Promise.all(ids.map((id) => state.notes.get(id) && store.putNote(state.notes.get(id))));
+}
+
+function schedulePosition() {
+  clearTimeout(posTimer);
+  posTimer = setTimeout(flushPosition, 500);
+}
+
+async function flushPosition() {
+  clearTimeout(posTimer);
+  if (state.current && state.view === 'all') await store.putPosition(state.current, editor.getPosition());
+}
+
+const flushAll = () => Promise.all([flushNotes(), flushPosition()]);
+
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flushAll());
+window.addEventListener('pagehide', flushAll);
+
+// ---- Editor ----------------------------------------------------------------
+
+const editor = createEditor($('editorHost'), {
+  linkButton: $('linkButton'),
+  onChange(text) {
+    const note = state.notes.get(state.current);
+    if (!note) return;
+    note.content = text;
+    note.modified = Date.now();
+    scheduleSave(note.id);
+    renderListSoon();
+  },
+  onPosition: schedulePosition,
+});
+window.__notesEditorView = editor.view; // used by the browser tests
+
+// ---- List rendering --------------------------------------------------------
+
+let renderPending = false;
+function renderListSoon() {
+  if (renderPending) return;
+  renderPending = true;
+  requestAnimationFrame(() => {
+    renderPending = false;
+    renderList();
+  });
+}
+
+const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 5 3 3v2h-4v6l-1 2-1-2v-6H7v-2l3-3z"/></svg>';
+
+function renderList() {
+  const notes = visibleNotes([...state.notes.values()], { view: state.view, query: state.query, ...state.sort });
+  listEl.replaceChildren();
+  for (const note of notes) {
+    const li = document.createElement('li');
+    li.className = 'note-row' + (note.id === state.current ? ' selected' : '') + (note.pinned ? ' pinned' : '');
+    li.dataset.id = note.id;
+
+    const text = document.createElement('div');
+    text.className = 'note-text';
+    const title = document.createElement('div');
+    title.className = 'note-title';
+    title.dir = 'auto';
+    title.textContent = titleOf(note);
+    const preview = document.createElement('div');
+    preview.className = 'note-preview';
+    preview.dir = 'auto';
+    preview.textContent = previewOf(note);
+    text.append(title, preview);
+
+    const meta = document.createElement('div');
+    meta.className = 'note-meta';
+    const date = document.createElement('span');
+    date.className = 'note-date';
+    date.textContent = formatDate(state.view === 'trash' ? note.deletedAt : note.modified);
+    meta.append(date);
+    if (state.view === 'all') {
+      const pin = document.createElement('button');
+      pin.className = 'pin-toggle';
+      pin.title = note.pinned ? 'Unpin' : 'Pin to top';
+      pin.setAttribute('aria-label', pin.title);
+      pin.setAttribute('aria-pressed', String(note.pinned));
+      pin.innerHTML = PIN_SVG;
+      pin.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePin(note.id);
+      });
+      meta.append(pin);
+    }
+    li.append(text, meta);
+    li.addEventListener('click', () => openNote(note.id, { user: true }));
+    listEl.append(li);
+  }
+  $('emptyList').hidden = notes.length > 0;
+  $('emptyList').textContent = state.query ? 'No notes match your search.' : state.view === 'trash' ? 'Trash is empty.' : 'No notes yet. Tap + to write one.';
+  $('emptyTrash').hidden = state.view !== 'trash' || notes.length === 0;
+  $('sortLabel').textContent = state.view === 'trash' ? 'Trash · most recently deleted first' : `Pinned first · ${SORTS[state.sort.by].label} ${state.sort.dir === 'desc' ? '↓' : '↑'}`;
+  $('noteCount').textContent = `${[...state.notes.values()].filter((n) => !n.deleted).length} notes`;
+  renderToolbar();
+}
+
+function renderToolbar() {
+  const note = state.notes.get(state.current);
+  const inTrash = state.view === 'trash';
+  $('pinButton').hidden = inTrash || !note;
+  $('trashButton').hidden = inTrash || !note;
+  $('restoreButton').hidden = !inTrash || !note;
+  $('deleteForeverButton').hidden = !inTrash || !note;
+  if (note) {
+    $('pinButton').setAttribute('aria-pressed', String(note.pinned));
+    $('pinButton').title = note.pinned ? 'Unpin' : 'Pin to top';
+  }
+  $('editorEmpty').hidden = !!note;
+  $('editorHost').hidden = !note || inTrash;
+  $('trashPreview').hidden = !note || !inTrash;
+}
+
+// ---- Actions -------------------------------------------------------------
+
+async function leaveCurrent() {
+  const note = state.notes.get(state.current);
+  if (!note) return;
+  await flushAll();
+  // A note left empty is discarded, so stray taps on + leave no litter.
+  if (!note.deleted && note.content.trim() === '') {
+    state.notes.delete(note.id);
+    dirtyNotes.delete(note.id);
+    await store.deleteNoteForever(note.id);
+  }
+}
+
+async function openNote(id, { user = false, focus = user } = {}) {
+  if (id !== state.current) await leaveCurrent();
+  const note = state.notes.get(id);
+  if (!note) return;
+  state.current = id;
+  if (state.view === 'trash') {
+    $('trashPreview').textContent = note.content;
+  } else {
+    const pos = await store.getPosition(id);
+    editor.load(note.content, pos);
+    store.putKV('lastOpen', id);
+  }
+  renderList();
+  if (narrow.matches && user) showEditorPane();
+  if (focus && state.view === 'all' && !narrow.matches) editor.focus();
+}
+
+async function newNote() {
+  if (state.view === 'trash') setView('all');
+  state.query = '';
+  searchEl.value = '';
+  await leaveCurrent();
+  const note = createNote();
+  state.notes.set(note.id, note);
+  state.current = null;
+  await openNote(note.id, { user: true });
+  editor.focus();
+}
+
+function togglePin(id) {
+  const note = state.notes.get(id);
+  if (!note) return;
+  note.pinned = !note.pinned; // pinning does not change the modified date
+  store.putNote(note);
+  renderList();
+}
+
+function nextNoteAfter(id) {
+  const list = visibleNotes([...state.notes.values()], { view: state.view, query: state.query, ...state.sort });
+  const i = list.findIndex((n) => n.id === id);
+  return list[i + 1] || list[i - 1] || null;
+}
+
+async function trashCurrent() {
+  const note = state.notes.get(state.current);
+  if (!note) return;
+  await flushAll();
+  const next = nextNoteAfter(note.id);
+  if (note.content.trim() === '') {
+    state.notes.delete(note.id);
+    await store.deleteNoteForever(note.id);
+  } else {
+    note.deleted = true;
+    note.deletedAt = Date.now();
+    await store.putNote(note);
+  }
+  state.current = null;
+  afterRemoval(next);
+}
+
+async function restoreCurrent() {
+  const note = state.notes.get(state.current);
+  if (!note) return;
+  const next = nextNoteAfter(note.id);
+  note.deleted = false;
+  note.deletedAt = null;
+  await store.putNote(note);
+  state.current = null;
+  afterRemoval(next);
+  toast('Note restored');
+}
+
+async function deleteCurrentForever() {
+  const note = state.notes.get(state.current);
+  if (!note) return;
+  if (!confirm(`Delete “${titleOf(note)}” permanently? This cannot be undone.`)) return;
+  const next = nextNoteAfter(note.id);
+  state.notes.delete(note.id);
+  await store.deleteNoteForever(note.id);
+  state.current = null;
+  afterRemoval(next);
+}
+
+async function emptyTrash() {
+  const trashed = [...state.notes.values()].filter((n) => n.deleted);
+  if (!trashed.length) return;
+  if (!confirm(`Permanently delete ${trashed.length} note(s) in the trash? This cannot be undone.`)) return;
+  for (const n of trashed) {
+    state.notes.delete(n.id);
+    await store.deleteNoteForever(n.id);
+  }
+  state.current = null;
+  renderList();
+}
+
+function afterRemoval(next) {
+  if (narrow.matches) {
+    showListPane();
+    renderList();
+  } else if (next) {
+    openNote(next.id);
+  } else {
+    renderList();
+  }
+}
+
+async function setView(view) {
+  if (view === state.view) return closeSidebar();
+  await leaveCurrent();
+  state.view = view;
+  state.current = null;
+  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  $('newButton').hidden = view === 'trash';
+  closeSidebar();
+  showListPane();
+  renderList();
+}
+
+// ---- Panes (phone layout) and history -----------------------------------
+
+function showEditorPane() {
+  if (!app.classList.contains('show-editor')) {
+    app.classList.add('show-editor');
+    history.pushState({ pane: 'editor' }, '');
+    store.putKV('lastPane', 'editor');
+  }
+}
+
+function showListPane() {
+  if (app.classList.contains('show-editor')) {
+    app.classList.remove('show-editor');
+    store.putKV('lastPane', 'list');
+    if (history.state?.pane === 'editor') history.back();
+  }
+}
+
+window.addEventListener('popstate', () => {
+  if (app.classList.contains('show-editor')) {
+    app.classList.remove('show-editor');
+    store.putKV('lastPane', 'list');
+    editor.blur();
+    leaveCurrent().then(renderList);
+  }
+});
+
+// ---- Sidebar, sort menu, settings ------------------------------------------
+
+const openSidebar = () => app.classList.add('show-sidebar');
+const closeSidebar = () => app.classList.remove('show-sidebar');
+
+function renderSortMenu() {
+  const menu = $('sortMenu');
+  menu.replaceChildren();
+  for (const [key, s] of Object.entries(SORTS)) {
+    const b = document.createElement('button');
+    b.className = 'menu-item' + (state.sort.by === key ? ' active' : '');
+    b.textContent = s.label;
+    b.addEventListener('click', () => setSort(key, state.sort.by === key ? state.sort.dir : s.defaultDir));
+    menu.append(b);
+  }
+  const dir = document.createElement('button');
+  dir.className = 'menu-item';
+  dir.textContent = state.sort.dir === 'desc' ? 'Order: newest / Z first ↓ (tap to reverse)' : 'Order: oldest / A first ↑ (tap to reverse)';
+  if (state.sort.by === 'alpha') dir.textContent = state.sort.dir === 'asc' ? 'Order: A → Z (tap to reverse)' : 'Order: Z → A (tap to reverse)';
+  dir.addEventListener('click', () => setSort(state.sort.by, state.sort.dir === 'desc' ? 'asc' : 'desc'));
+  menu.append(dir);
+}
+
+function setSort(by, dir) {
+  state.sort = { by, dir };
+  store.putKV('sort', state.sort);
+  renderSortMenu();
+  renderList();
+}
+
+async function exportNotes() {
+  await flushAll();
+  const json = JSON.stringify(exportPayload([...state.notes.values()]), null, 2);
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  const file = new File([json], `notes-backup-${stamp}.json`, { type: 'application/json' });
+  if (narrow.matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Notes backup' });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+async function importNotes(file) {
+  let payload;
+  try {
+    payload = JSON.parse(await file.text());
+  } catch {
+    return alert('This file is not a valid backup (it is not JSON).');
+  }
+  await flushAll();
+  const result = mergeImport([...state.notes.values()], payload);
+  if (result.error) return alert(result.error);
+  for (const n of result.changed) {
+    const old = state.notes.get(n.id);
+    if (old) await store.saveHistory(old, 'replaced by newer copy from backup');
+    state.notes.set(n.id, n);
+    await store.putNote(n);
+  }
+  const open = state.notes.get(state.current);
+  if (open && state.view === 'all' && result.changed.some((n) => n.id === open.id)) editor.load(open.content, editor.getPosition());
+  renderList();
+  alert(`Backup read: ${result.total} notes.\nAdded: ${result.added}\nUpdated (backup was newer): ${result.updated}\nUnchanged (this device was newer or identical): ${result.skipped}`);
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 2500);
+}
+
+// ---- Wiring ----------------------------------------------------------------
+
+$('menuButton').addEventListener('click', openSidebar);
+$('scrim').addEventListener('click', closeSidebar);
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+$('newButton').addEventListener('click', newNote);
+$('backButton').addEventListener('click', async () => {
+  showListPane();
+  editor.blur();
+  await leaveCurrent();
+  renderList();
+});
+$('pinButton').addEventListener('click', () => state.current && togglePin(state.current));
+$('trashButton').addEventListener('click', trashCurrent);
+$('restoreButton').addEventListener('click', restoreCurrent);
+$('deleteForeverButton').addEventListener('click', deleteCurrentForever);
+$('emptyTrash').addEventListener('click', emptyTrash);
+$('sortLabel').addEventListener('click', () => {
+  if (state.view === 'trash') return;
+  const m = $('sortMenu');
+  m.hidden = !m.hidden;
+  if (!m.hidden) renderSortMenu();
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#sortMenu, #sortLabel')) $('sortMenu').hidden = true;
+});
+$('exportButton').addEventListener('click', () => {
+  closeSidebar();
+  exportNotes();
+});
+$('importButton').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  closeSidebar();
+  if (f) importNotes(f);
+});
+
+searchEl.addEventListener('input', () => {
+  state.query = searchEl.value;
+  renderList();
+});
+searchEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    searchEl.value = '';
+    state.query = '';
+    renderList();
+  }
+});
+
+const updateSW = registerSW({
+  onNeedRefresh() {
+    $('updateBanner').hidden = false;
+  },
+});
+$('updateButton').addEventListener('click', async () => {
+  await flushAll();
+  updateSW(true);
+});
+
+// ---- Start -----------------------------------------------------------------
+
+async function start() {
+  store.requestPersistence();
+  const [notes, sort, lastOpen, lastPane] = await Promise.all([store.allNotes(), store.getKV('sort'), store.getKV('lastOpen'), store.getKV('lastPane')]);
+  for (const n of notes) state.notes.set(n.id, n);
+  if (sort && SORTS[sort.by]) state.sort = sort;
+  renderList();
+  // Reopen the last note where it was left. On the phone, only if the app
+  // was closed while that note was open; otherwise start on the list.
+  const last = state.notes.get(lastOpen);
+  if (last && !last.deleted && (!narrow.matches || lastPane === 'editor')) {
+    await openNote(last.id, { user: narrow.matches, focus: !narrow.matches });
+  } else if (!narrow.matches) {
+    const first = visibleNotes([...state.notes.values()], { ...state.sort })[0];
+    if (first) await openNote(first.id);
+  }
+}
+
+start();

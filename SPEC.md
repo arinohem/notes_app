@@ -1,0 +1,67 @@
+# Notes — specification and decisions
+
+A Simplenote-style plain-text notes app for one user (Shemuel), usable on
+Windows, Mac, iPhone and Android, with sync through Dropbox that never
+loses text silently.
+
+## Why it exists
+- Simplenote: right interaction model, unreliable sync (lost edits; conflicts
+  only fixable by logging out and in, with no way to know which version would
+  win; changes ignored while online).
+- Notebook: pinning and ordering less intuitive; reopens notes at the top.
+
+## Decided
+- Form: Progressive Web App, hosted on GitHub Pages
+  (https://arinohem.github.io/notes_app/, built into `docs/` on `main`).
+- Dropbox is the sync backbone: one file per note in a Dropbox **App folder**.
+- Privacy option **A**: plain-text files in Dropbox; optional PIN lock in the
+  app. End-to-end encryption (option B) may come later as a switch.
+- Default conflict mode: **device priority**. Devices are named on first
+  connection and ranked in Settings; the ranking can be changed any time.
+  Optional modes: merge (keep both sides of clashing edits, marked) and ask.
+- Never lose text: every replaced version is copied to a history folder in
+  Dropbox first; the losing side of a conflict is always kept.
+- Uploads use Dropbox write mode `update` with the last-seen `rev` and
+  `autorename: false`, so a stale device gets a conflict instead of
+  overwriting newer text.
+- Autosync (after typing, on open/foreground, change notifications while open)
+  plus a Force sync button: normal / "this device wins now" / "replace this
+  device with the cloud copy". Per-note sync status and last-sync time are
+  always visible; errors are shown, never swallowed.
+- Each device remembers cursor and scroll position per note (stored as a text
+  position, not pixels) and reopens the last note.
+- Clickable links; per-line text direction for Hebrew mixed with Latin text.
+- Technical name `notes_app` (repository, web address, Dropbox folder) stays
+  fixed; the display name can change freely.
+
+## Known limits (checked)
+- iOS web apps cannot sync in the background: the iPhone syncs when the app
+  is opened or brought forward, and on Force sync.
+- Dropbox recommends short-lived tokens without refresh tokens for pure
+  browser apps. Whether long-lived sign-in works is UNVERIFIED; otherwise the
+  app will occasionally ask to reconnect Dropbox.
+
+## Phases
+1. **Local app (done)**: list with pinning, sorting (modified / created /
+   alphabetical, both directions), search ignoring case and accents, editor
+   with resume position, clickable links, per-line direction, trash with
+   restore, JSON backup export and restore, installable PWA.
+2. **Sync**: Dropbox sign-in, rev-checked writes, history archive, status
+   indicators, Force sync, device ranking.
+3. **History and housekeeping**: version-history slider, Simplenote import
+   (export zip has `source/notes.json` with `activeNotes` and
+   `trashedNotes`; build the importer from a real export and compare counts),
+   tags.
+4. **Options**: merge mode, Markdown preview with checklists (`- [ ]`),
+   encryption switch, PIN lock.
+
+## Behaviour details (phase 1)
+- The first non-empty line is the title; the next lines are the preview.
+- Pinning does not change a note's modified date.
+- A note left empty is discarded when you leave it.
+- On the phone the app reopens on the note that was open when it was closed;
+  otherwise it starts on the list.
+- Links: Ctrl/Cmd-click opens directly; with the cursor inside a link an
+  "Open link" button appears (works on touch screens too).
+- Restoring a backup adds missing notes and takes a backup copy only if it is
+  newer than this device's copy.

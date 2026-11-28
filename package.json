@@ -1,0 +1,35 @@
+{
+  "name": "notes_app",
+  "version": "1.0.0",
+  "description": "Simplenote-style notes with reliable Dropbox sync",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arinohem/notes_app.git"
+  },
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/arinohem/notes_app/issues"
+  },
+  "homepage": "https://github.com/arinohem/notes_app#readme",
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.8",
+    "vite": "^6.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2"
+  },
+  "private": true,
+  "type": "module"
+}

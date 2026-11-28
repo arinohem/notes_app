@@ -40,7 +40,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 #app {
   display: grid;
-  grid-template-columns: var(--list-w) 1fr;
+  grid-template-columns: var(--list-w) minmax(0, 1fr);
   height: 100dvh;
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
@@ -163,7 +163,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* ---- Phone layout: one pane at a time ---- */
 @media (max-width: 720px) {
-  #app { grid-template-columns: 1fr; }
+  #app { grid-template-columns: minmax(0, 1fr); }
   #listPane { border-right: 0; }
   #editorPane { display: none; }
   .show-editor #listPane { display: none; }
@@ -172,3 +172,34 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   #editorHost .cm-content { padding: 0 16px; }
   #trashPreview { padding: 16px 16px 40vh; }
 }
+
+/* ---- Sync ---- */
+#syncButton { position: relative; }
+#syncButton .sync-dot { position: absolute; right: 7px; bottom: 8px; width: 8px; height: 8px; border-radius: 50%; background: transparent; }
+#syncButton[data-state='off'] { color: var(--muted); opacity: 0.6; }
+#syncButton[data-state='idle'] .sync-dot { background: #2e9d5b; }
+#syncButton[data-state='pending'] .sync-dot { background: #e0a100; }
+#syncButton[data-state='offline'] .sync-dot { background: var(--muted); }
+#syncButton[data-state='error'] .sync-dot, #syncButton[data-state='signin'] .sync-dot { background: var(--danger); }
+#syncButton[data-state='syncing'] svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#listPane { position: relative; }
+.sync-popup { top: 52px; left: auto; right: 8px; max-width: 320px; }
+#syncMenuBody { white-space: pre-line; font-size: 14px; color: var(--muted); margin: 6px 12px 8px; }
+#noteList.show-dirty .note-row.dirty .note-date::before { content: '● '; color: #e0a100; }
+
+dialog#settingsDialog {
+  border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; width: min(440px, calc(100vw - 32px));
+  background: var(--bg); color: var(--fg); box-shadow: 0 16px 48px rgba(0,0,0,0.25);
+}
+dialog#settingsDialog::backdrop { background: rgba(0,0,0,0.3); }
+#settingsDialog h2 { margin: 0 0 8px; font-size: 20px; }
+#settingsDialog h3 { margin: 16px 0 4px; font-size: 15px; }
+#settingsDialog p { margin: 4px 0; }
+#settingsDialog .hint { color: var(--muted); font-size: 13px; }
+#settingsDialog input { font: inherit; font-size: 16px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); color: var(--fg); margin-left: 8px; width: 60%; }
+#deviceList { padding-left: 0; list-style: none; margin: 8px 0; }
+#deviceList li { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+#deviceList li span { flex: 1; }
+#deviceList button:disabled { opacity: 0.3; cursor: default; }
+.dialog-actions { text-align: right; margin-top: 14px; }

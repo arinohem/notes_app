@@ -19,10 +19,11 @@
         <button class="menu-item active" data-view="all">All notes <span id="noteCount" class="muted"></span></button>
         <button class="menu-item" data-view="trash">Trash</button>
         <hr />
+        <button class="menu-item" id="settingsButton">Sync settings</button>
         <button class="menu-item" id="exportButton">Export backup (JSON)</button>
         <button class="menu-item" id="importButton">Restore from backup…</button>
         <input type="file" id="importFile" accept="application/json,.json" hidden />
-        <p class="sidebar-note">Notes are stored on this device only. Dropbox sync comes in the next phase; until then, export a backup now and then.</p>
+        <p class="sidebar-note">Notes are kept on this device and, once connected, in your Dropbox. Every replaced version is kept in Dropbox under <em>history</em>.</p>
       </aside>
       <div id="scrim"></div>
 
@@ -32,10 +33,21 @@
             <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
           </button>
           <input id="search" type="search" placeholder="Search" autocomplete="off" aria-label="Search notes" />
+          <button id="syncButton" class="icon-btn" data-state="off" aria-label="Sync" title="Sync">
+            <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M6 21v-4h4" /></svg>
+            <span class="sync-dot"></span>
+          </button>
           <button id="newButton" class="icon-btn" aria-label="New note" title="New note">
             <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
           </button>
         </header>
+        <div id="syncMenu" class="popup sync-popup" hidden>
+          <p id="syncMenuBody"></p>
+          <button class="menu-item" id="syncNow">Sync now</button>
+          <button class="menu-item" id="syncLocalWins">Force sync: this device wins…</button>
+          <button class="menu-item" id="syncCloudWins">Force sync: Dropbox copy wins…</button>
+          <button class="menu-item" id="syncReconnect" hidden>Connect Dropbox</button>
+        </div>
         <div class="sortbar">
           <button id="sortLabel" class="link-btn"></button>
           <button id="emptyTrash" class="link-btn danger" hidden>Empty trash</button>
@@ -68,6 +80,25 @@
         </div>
       </section>
     </div>
+    <dialog id="settingsDialog">
+      <h2>Sync settings</h2>
+      <section>
+        <h3>Dropbox</h3>
+        <p id="settingsDropbox"></p>
+        <button class="text-btn" id="connectButton">Connect Dropbox</button>
+        <button class="text-btn danger" id="disconnectButton">Disconnect this device</button>
+      </section>
+      <section>
+        <h3>This device</h3>
+        <label>Name <input id="deviceName" type="text" maxlength="40" /></label>
+      </section>
+      <section id="rankingBlock">
+        <h3>Which device wins a conflict</h3>
+        <p class="hint">When the same note was changed on two devices before they synced, the version from the device higher in this list is kept. The other version is never deleted: it goes to the history.</p>
+        <ol id="deviceList"></ol>
+      </section>
+      <div class="dialog-actions"><button class="text-btn" id="settingsClose">Done</button></div>
+    </dialog>
     <div id="toast" role="status" hidden></div>
     <div id="updateBanner" hidden>A new version is available. <button id="updateButton" class="text-btn">Reload</button></div>
     <script type="module" src="/src/main.js"></script>

@@ -46,8 +46,9 @@ loses text silently.
    alphabetical, both directions), search ignoring case and accents, editor
    with resume position, clickable links, per-line direction, trash with
    restore, JSON backup export and restore, installable PWA.
-2. **Sync**: Dropbox sign-in, rev-checked writes, history archive, status
-   indicators, Force sync, device ranking.
+2. **Sync (built; awaiting test with the real Dropbox)**: Dropbox sign-in,
+   rev-checked writes, history archive, status indicators, Force sync, device
+   ranking.
 3. **History and housekeeping**: version-history slider, Simplenote import
    (export zip has `source/notes.json` with `activeNotes` and
    `trashedNotes`; build the importer from a real export and compare counts),
@@ -65,3 +66,31 @@ loses text silently.
   "Open link" button appears (works on touch screens too).
 - Restoring a backup adds missing notes and takes a backup copy only if it is
   newer than this device's copy.
+
+## Sync details (phase 2)
+- Dropbox layout (inside the app folder): `notes/<id>.txt` (one per note),
+  `history/<id>/<time>--<device>.txt` (kept versions), `devices.json`
+  (device list; its order is the conflict priority).
+- Note file: a header of `key: value` lines (id, created, modified, pinned,
+  deleted, tags, device = last writer), a line `---`, then the text verbatim.
+- A local note is "dirty" when its serialized form differs from the last
+  version seen in Dropbox (`base`). Dirty notes are uploaded with
+  `mode: update(rev)`, `autorename: false`, `strict_conflict: true`.
+- Archive rule: before replacing a version written by another device, copy it
+  to `history/`; versions written by this device are copied at most every
+  10 minutes. The losing side of any conflict is always archived (Dropbox)
+  and saved in local history.
+- Permanent deletion is sent with the last-seen rev (`parent_rev`); if
+  another device changed the note meanwhile, the file stays and the note
+  comes back.
+- A note that was already synced is not discarded when emptied.
+- Sync runs: on start and on return to the app; 2.5 s after a change; when
+  Dropbox's change notification fires (while the app is open); when the
+  connection returns; and on demand (Sync now / Force sync).
+
+## To verify with the real Dropbox (assumptions not yet checked)
+- Browser can read the `Dropbox-API-Result` header on downloads (CORS).
+- PKCE sign-in in the browser returns a refresh token (else periodic
+  reconnect).
+- `strict_conflict`, `delete_v2` with `parent_rev`, and the longpoll endpoint
+  behave as the code expects.

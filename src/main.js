@@ -4,6 +4,8 @@ import * as store from './store.js';
 import { createEditor } from './editor.js';
 import { exportPayload, mergeImport } from './backup.js';
 import { registerSW } from 'virtual:pwa-register';
+import { createSync } from './sync-ui.js';
+import { isDirty } from './sync-core.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -62,8 +64,10 @@ const editor = createEditor($('editorHost'), {
     if (!note) return;
     note.content = text;
     note.modified = Date.now();
+    note.device = sync.me;
     scheduleSave(note.id);
     renderListSoon();
+    sync.soon();
   },
   onPosition: schedulePosition,
 });
@@ -88,7 +92,7 @@ function renderList() {
   listEl.replaceChildren();
   for (const note of notes) {
     const li = document.createElement('li');
-    li.className = 'note-row' + (note.id === state.current ? ' selected' : '') + (note.pinned ? ' pinned' : '');
+    li.className = 'note-row' + (note.id === state.current ? ' selected' : '') + (note.pinned ? ' pinned' : '') + (isDirty(note) ? ' dirty' : '');
     li.dataset.id = note.id;
 
     const text = document.createElement('div');
@@ -152,12 +156,27 @@ function renderToolbar() {
 
 // ---- Actions -------------------------------------------------------------
 
+// Record a change made on this device (other than typing) and schedule a sync.
+function touched(note) {
+  note.device = sync.me;
+  sync.soon();
+}
+
+// Remember a permanent deletion so the Dropbox copy is removed at next sync.
+async function addTombstone(note) {
+  if (!note.rev) return;
+  const list = (await store.getKV('tombstones')) || [];
+  list.push({ id: note.id, rev: note.rev });
+  await store.putKV('tombstones', list);
+}
+
 async function leaveCurrent() {
   const note = state.notes.get(state.current);
   if (!note) return;
   await flushAll();
-  // A note left empty is discarded, so stray taps on + leave no litter.
-  if (!note.deleted && note.content.trim() === '') {
+  // A new note left empty is discarded, so stray taps on + leave no litter.
+  // (A note that was already synced is kept, even if emptied.)
+  if (!note.deleted && !note.rev && note.content.trim() === '') {
     state.notes.delete(note.id);
     dirtyNotes.delete(note.id);
     await store.deleteNoteForever(note.id);
@@ -197,6 +216,7 @@ function togglePin(id) {
   const note = state.notes.get(id);
   if (!note) return;
   note.pinned = !note.pinned; // pinning does not change the modified date
+  touched(note);
   store.putNote(note);
   renderList();
 }
@@ -212,12 +232,13 @@ async function trashCurrent() {
   if (!note) return;
   await flushAll();
   const next = nextNoteAfter(note.id);
-  if (note.content.trim() === '') {
+  if (note.content.trim() === '' && !note.rev) {
     state.notes.delete(note.id);
     await store.deleteNoteForever(note.id);
   } else {
     note.deleted = true;
     note.deletedAt = Date.now();
+    touched(note);
     await store.putNote(note);
   }
   state.current = null;
@@ -230,6 +251,7 @@ async function restoreCurrent() {
   const next = nextNoteAfter(note.id);
   note.deleted = false;
   note.deletedAt = null;
+  touched(note);
   await store.putNote(note);
   state.current = null;
   afterRemoval(next);
@@ -241,10 +263,13 @@ async function deleteCurrentForever() {
   if (!note) return;
   if (!confirm(`Delete “${titleOf(note)}” permanently? This cannot be undone.`)) return;
   const next = nextNoteAfter(note.id);
+  await store.saveHistory(note, 'deleted permanently');
+  await addTombstone(note);
   state.notes.delete(note.id);
   await store.deleteNoteForever(note.id);
   state.current = null;
   afterRemoval(next);
+  sync.soon();
 }
 
 async function emptyTrash() {
@@ -252,11 +277,14 @@ async function emptyTrash() {
   if (!trashed.length) return;
   if (!confirm(`Permanently delete ${trashed.length} note(s) in the trash? This cannot be undone.`)) return;
   for (const n of trashed) {
+    await store.saveHistory(n, 'deleted permanently (trash emptied)');
+    await addTombstone(n);
     state.notes.delete(n.id);
     await store.deleteNoteForever(n.id);
   }
   state.current = null;
   renderList();
+  sync.soon();
 }
 
 function afterRemoval(next) {
@@ -382,13 +410,41 @@ async function importNotes(file) {
 }
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 2500) {
   const t = $('toast');
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), 2500);
+  toastTimer = setTimeout(() => (t.hidden = true), ms);
 }
+$('toast').addEventListener('click', () => ($('toast').hidden = true));
+
+// ---- Sync ------------------------------------------------------------------
+
+const sync = createSync({
+  state,
+  flush: flushAll,
+  renderList: renderListSoon,
+  toast,
+  closeSidebar: () => closeSidebar(),
+  // A newer version of a note arrived from Dropbox.
+  noteReplaced(id) {
+    const note = state.notes.get(id);
+    if (id === state.current && note) {
+      if (state.view === 'all' && !note.deleted) editor.load(note.content, editor.getPosition());
+      else if (state.view === 'trash') $('trashPreview').textContent = note.content;
+    }
+    renderListSoon();
+  },
+  // A note was deleted permanently on another device.
+  noteRemoved(id) {
+    if (id === state.current) {
+      state.current = null;
+      if (narrow.matches) showListPane();
+    }
+    renderListSoon();
+  },
+});
 
 // ---- Wiring ----------------------------------------------------------------
 
@@ -458,6 +514,7 @@ async function start() {
   for (const n of notes) state.notes.set(n.id, n);
   if (sort && SORTS[sort.by]) state.sort = sort;
   renderList();
+  await sync.start();
   // Reopen the last note where it was left. On the phone, only if the app
   // was closed while that note was open; otherwise start on the list.
   const last = state.notes.get(lastOpen);

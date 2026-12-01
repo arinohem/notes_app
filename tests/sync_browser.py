@@ -25,6 +25,7 @@ class FakeDropbox:
         self.seq = 0
         self.n = 0
         self.offline = False
+        self.noscope = False
 
     def change(self, path):
         self.seq += 1
@@ -53,6 +54,8 @@ class FakeDropbox:
             return route.abort('internetdisconnected')
         url = req.url
         ep = url.split('.com/2/')[-1]
+        if self.noscope and 'files/download' in url:
+            return route.fulfill(status=400, headers=cors, body='Error in call to API function "files/download": Your app is not permitted to access this endpoint because it does not have the required scope \'files.content.read\'.')
         def ok(obj, extra=None):
             h = dict(cors, **{'Content-Type': 'application/json'}, **(extra or {}))
             route.fulfill(status=200, headers=h, body=json.dumps(obj))
@@ -221,6 +224,16 @@ with sync_playwright() as pw:
     check(fake.note_text('Alpha') is None, 'permanent delete removes the Dropbox file')
     sync_now(B)
     check(B.locator('.note-row', has_text='Alpha').count() == 0, 'and the note disappears on the other device')
+
+    # Missing Dropbox permission: clear message and a Reconnect button
+    fake.noscope = True
+    B.click('#syncButton'); B.click('#syncNow'); time.sleep(1)
+    check(B.get_attribute('#syncButton', 'data-state') == 'signin', 'missing permission shows as sign-in problem')
+    B.click('#syncButton'); time.sleep(0.3)
+    check(B.locator('#syncReconnect').is_visible() and 'files.content.read' in B.text_content('#syncMenuBody'), 'menu names the permission and offers Reconnect')
+    B.screenshot(path='/home/claude/shots/sync-noscope.png')
+    B.click('#listPane .sortbar', force=True)
+    fake.noscope = False
 
     A.screenshot(path='/home/claude/shots/sync-a.png')
     B.click('#syncButton'); time.sleep(0.3)

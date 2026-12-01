@@ -128,7 +128,16 @@ export function createDropbox({ loadTokens, saveTokens }) {
         e.notFound = /not_found/.test(summary);
         throw e;
       }
-      if (!res.ok) throw new Error(`Dropbox error ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      if (!res.ok) {
+        const text = await res.text();
+        // The token lacks a permission ("scope"): only a new sign-in fixes it,
+        // after the permission is ticked and submitted in the App Console.
+        if (/required scope|missing_scope|not permitted to access this endpoint/i.test(text)) {
+          const scope = (text.match(/scope '([^']+)'/) || [])[1];
+          throw new NeedsSignIn(`Dropbox has not given this app permission${scope ? ` “${scope}”` : ''}. In the Dropbox App Console, Permissions tab, tick files.metadata.read, files.metadata.write, files.content.read and files.content.write, tap Submit, then tap Reconnect Dropbox here.`);
+        }
+        throw new Error(`Dropbox error ${res.status}: ${text.slice(0, 300)}`);
+      }
       return res;
     }
   }

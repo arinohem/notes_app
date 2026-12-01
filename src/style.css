@@ -184,8 +184,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #syncButton[data-state='syncing'] svg { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #listPane { position: relative; }
-.sync-popup { top: 52px; left: auto; right: 8px; max-width: 320px; }
-#syncMenuBody { white-space: pre-line; font-size: 14px; color: var(--muted); margin: 6px 12px 8px; }
+.sync-popup { top: 52px; left: auto; right: 8px; max-width: min(340px, calc(100vw - 16px)); }
+#syncMenuBody { white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; color: var(--muted); margin: 6px 12px 8px; }
 #noteList.show-dirty .note-row.dirty .note-date::before { content: '● '; color: #e0a100; }
 
 dialog#settingsDialog {

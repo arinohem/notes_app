@@ -84,6 +84,11 @@ loses text silently.
   another device changed the note meanwhile, the file stays and the note
   comes back.
 - A note that was already synced is not discarded when emptied.
+- Desktop: clicking another note's row opens it without the editing cursor
+  (a click inside the text starts editing); clicking the open note's own row
+  ends editing: saves at once, releases the cursor, and syncs soon. Leaving
+  the editor in any way saves at once. The editor bar shows "Saving…",
+  "Saved" (on this device) or "Saved · in Dropbox".
 - Sync runs: on start and on return to the app; 2.5 s after a change; when
   Dropbox's change notification fires (while the app is open); when the
   connection returns; and on demand (Sync now / Force sync).

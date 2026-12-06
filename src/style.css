@@ -117,6 +117,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* ---- Editor ---- */
 #editorPane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 #backButton { display: none; }
+#saveState { color: var(--muted); font-size: 12px; margin-right: 6px; white-space: nowrap; }
 #editorWrap { position: relative; flex: 1; min-height: 0; display: flex; }
 #editorHost { flex: 1; min-width: 0; display: flex; }
 #editorHost .cm-editor { flex: 1; height: 100%; outline: none !important; font-size: 17px; }

@@ -365,7 +365,7 @@ export function createSync(app) {
     if (s.signedIn) run({ full: true });
   }
 
-  return { start, soon, get me() { return s.me; }, run };
+  return { start, soon, run, get me() { return s.me; }, get signedIn() { return s.signedIn; } };
 }
 
 export { NeedsSignIn };

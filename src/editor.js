@@ -86,7 +86,7 @@ const dirPlugin = ViewPlugin.fromClass(
 
 // ---- Editor --------------------------------------------------------------
 
-export function createEditor(parent, { onChange, onPosition, linkButton }) {
+export function createEditor(parent, { onChange, onPosition, onBlur, linkButton }) {
   let suppress = false;
 
   const showLinkButton = (view) => {
@@ -130,6 +130,7 @@ export function createEditor(parent, { onChange, onPosition, linkButton }) {
       if (u.docChanged) onChange(u.state.doc.toString());
       if ((u.docChanged || u.selectionSet) && !suppress) onPosition();
       if (u.docChanged || u.selectionSet || u.focusChanged || u.geometryChanged) showLinkButton(u.view);
+      if (u.focusChanged && !u.view.hasFocus && onBlur) onBlur();
     }),
   ];
 

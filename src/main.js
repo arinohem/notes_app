@@ -38,6 +38,7 @@ async function flushNotes() {
   const ids = [...dirtyNotes];
   dirtyNotes.clear();
   await Promise.all(ids.map((id) => state.notes.get(id) && store.putNote(state.notes.get(id))));
+  renderSaveState();
 }
 
 function schedulePosition() {
@@ -70,6 +71,11 @@ const editor = createEditor($('editorHost'), {
     sync.soon();
   },
   onPosition: schedulePosition,
+  // Leaving the editor (clicking elsewhere) saves at once and syncs soon.
+  onBlur() {
+    flushAll();
+    sync.soon(500);
+  },
 });
 window.__notesEditorView = editor.view; // used by the browser tests
 
@@ -127,7 +133,9 @@ function renderList() {
       meta.append(pin);
     }
     li.append(text, meta);
-    li.addEventListener('click', () => openNote(note.id, { user: true }));
+    // The open note's row: stop editing (save, sync, release the cursor).
+    // Another row: open that note, ready to read; a click inside edits it.
+    li.addEventListener('click', () => (note.id === state.current && state.view === 'all' && !narrow.matches ? finishEditing() : openNote(note.id, { user: true, focus: false })));
     listEl.append(li);
   }
   $('emptyList').hidden = notes.length > 0;
@@ -138,7 +146,29 @@ function renderList() {
   renderToolbar();
 }
 
+async function finishEditing() {
+  editor.blur();
+  await flushAll();
+  renderList();
+  sync.soon(300);
+}
+
+// The small "Saved" sign in the editor bar.
+function renderSaveState() {
+  const el = $('saveState');
+  const note = state.notes.get(state.current);
+  if (!note || state.view !== 'all') {
+    el.textContent = '';
+    return;
+  }
+  if (dirtyNotes.has(note.id)) el.textContent = 'Saving…';
+  else if (sync.signedIn && !isDirty(note)) el.textContent = 'Saved · in Dropbox';
+  else el.textContent = 'Saved';
+  el.title = sync.signedIn && isDirty(note) ? 'Saved on this device; it will be sent to Dropbox at the next sync.' : '';
+}
+
 function renderToolbar() {
+  renderSaveState();
   const note = state.notes.get(state.current);
   const inTrash = state.view === 'trash';
   $('pinButton').hidden = inTrash || !note;

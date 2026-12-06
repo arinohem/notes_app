@@ -169,6 +169,9 @@ with sync_playwright() as pw:
     type_new(A, 'Alpha\nfirst note')
     time.sleep(3.5); wait_state(A)
     check(fake.note_text('Alpha') == 'Alpha\nfirst note', 'A uploads a new note after typing stops')
+    A.locator('.note-row.selected').click(); time.sleep(0.5); wait_state(A)
+    check(A.text_content('#saveState') == 'Saved · in Dropbox', f'editor bar says the note is in Dropbox ({A.text_content("#saveState")!r})')
+    A.screenshot(path='/home/claude/shots/saved-sign.png')
 
     B = device(b, 'iPhone', viewport={'width': 1200, 'height': 800})
     check(wait_state(B), 'B connects and syncs')

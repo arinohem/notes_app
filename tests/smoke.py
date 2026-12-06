@@ -75,6 +75,21 @@ with sync_playwright() as p:
     check(abs(t - before_top) <= 1 and c == before_cur, f'last note reopened at same place after reload (top {t}, cursor {c})')
     page.screenshot(path=OUT + 'desktop-resume.png')
 
+    # Clicking rows: another note opens without the cursor; the open note's
+    # own row ends editing (saved, cursor released, undo history kept).
+    focused = lambda: page.evaluate("() => document.activeElement && document.activeElement.classList.contains('cm-content')")
+    page.locator('.note-row', has_text='Zeta').click(); time.sleep(0.4)
+    check(not focused(), 'another note opens without the editing cursor')
+    page.click('.cm-content'); page.keyboard.press('End'); page.keyboard.type(' plus'); time.sleep(0.1)
+    check(page.text_content('#saveState') == 'Saving…', f'shows Saving… while typing ({page.text_content("#saveState")!r})')
+    page.locator('.note-row.selected').click(); time.sleep(0.6)
+    check(not focused(), 'clicking the open note row releases the cursor')
+    check(page.text_content('#saveState') == 'Saved', f'shows Saved ({page.text_content("#saveState")!r})')
+    saved = page.evaluate("() => new Promise(r => { const q = indexedDB.open('notes_app'); q.onsuccess = () => { const t = q.result.transaction('notes').objectStore('notes').getAll(); t.onsuccess = () => r(t.result.find(n => n.content.startsWith('Zeta')).content); }; })")
+    check(saved.endswith(' plus'), f'edit stored on the device ({saved!r})')
+    page.click('.cm-content'); page.keyboard.press('Control+z'); time.sleep(0.3)
+    check(not page.evaluate('() => window.__notesEditorView.state.doc.toString()').endswith(' plus'), 'undo still works after clicking the row')
+
     # Search
     page.fill('#search', 'citta'); time.sleep(0.2)
     check(page.locator('.note-row').count() == 0, 'search with no match shows nothing')

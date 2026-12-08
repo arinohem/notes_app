@@ -89,6 +89,14 @@ loses text silently.
   ends editing: saves at once, releases the cursor, and syncs soon. Leaving
   the editor in any way saves at once. The editor bar shows "Saving…",
   "Saved" (on this device) or "Saved · in Dropbox".
+- "+" works from an open note (phone: a "+" in the note's bar too): the new
+  note opens at once and keeps the keyboard; the previous note is saved in
+  the background, and discarded only if it was a new, empty note.
+- iOS spell-check: Safari does not spell-check text whose DOM the editor has
+  changed (CodeMirror maintainer, discuss.codemirror.net/t/4128, 2022), so
+  the editor avoids needless DOM marks (no selection-match highlighting).
+  If underlines remain unreliable, the fallback is a plain textarea on
+  touch devices.
 - Sync runs: on start and on return to the app; 2.5 s after a change; when
   Dropbox's change notification fires (while the app is open); when the
   connection returns; and on demand (Sync now / Force sync).

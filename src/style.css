@@ -117,6 +117,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* ---- Editor ---- */
 #editorPane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 #backButton { display: none; }
+#editorNewButton { display: none; }
 #saveState { color: var(--muted); font-size: 12px; margin-right: 6px; white-space: nowrap; }
 #editorWrap { position: relative; flex: 1; min-height: 0; display: flex; }
 #editorHost { flex: 1; min-width: 0; display: flex; }
@@ -170,6 +171,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .show-editor #listPane { display: none; }
   .show-editor #editorPane { display: flex; }
   #backButton { display: grid; }
+  #editorNewButton { display: grid; }
+  .trash-view #editorNewButton { display: none; }
   #editorHost .cm-content { padding: 0 16px; }
   #trashPreview { padding: 16px 16px 40vh; }
 }

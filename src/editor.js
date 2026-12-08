@@ -5,7 +5,7 @@
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, Decoration, MatchDecorator, ViewPlugin, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
+import { searchKeymap } from '@codemirror/search';
 import { URL_RE, trimUrl, hrefOf, lineDir } from './editor-pure.js';
 
 // ---- Links ---------------------------------------------------------------
@@ -117,7 +117,6 @@ export function createEditor(parent, { onChange, onPosition, onBlur, linkButton 
   const extensions = [
     history(),
     drawSelection(),
-    highlightSelectionMatches(),
     EditorView.lineWrapping,
     EditorView.perLineTextDirection.of(true),
     EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),

@@ -1,4 +1,4 @@
-import sys, time
+import re, sys, time
 from playwright.sync_api import sync_playwright
 
 URL = 'http://localhost:4173/notes_app/'
@@ -90,6 +90,12 @@ with sync_playwright() as p:
     page.click('.cm-content'); page.keyboard.press('Control+z'); time.sleep(0.3)
     check(not page.evaluate('() => window.__notesEditorView.state.doc.toString()').endswith(' plus'), 'undo still works after clicking the row')
 
+    # Desktop: + while typing in a note starts a new one at once
+    page.locator('.note-row', has_text='Shopping').click(); page.click('.cm-content'); page.keyboard.press('End')
+    page.keyboard.type(' bread'); page.click('#newButton'); page.keyboard.type('Quick note')
+    time.sleep(0.8)
+    check(page.locator('.note-row', has_text='Quick note').count() == 1 and 'bread' in page.locator('.note-row', has_text='Shopping').text_content(), 'desktop: + mid-typing saves the old note and starts a new one')
+
     # Search
     page.fill('#search', 'citta'); time.sleep(0.2)
     check(page.locator('.note-row').count() == 0, 'search with no match shows nothing')
@@ -126,7 +132,7 @@ with sync_playwright() as p:
     check(page.locator('.note-row', has_text='Imported note').count() == 1, 'backup adds a missing note')
     check('bread' in page.evaluate('() => window.__notesEditorView.state.doc.toString()'), 'open note shows the newer backup text')
     hist = page.evaluate("() => new Promise(r => { const q = indexedDB.open('notes_app'); q.onsuccess = () => { const t = q.result.transaction('history').objectStore('history').getAll(); t.onsuccess = () => r(t.result); }; })")
-    check(len(hist) == 1 and hist[0]['note']['content'] == 'Shopping\nmilk, eggs', 'replaced version kept in history')
+    check(len(hist) == 1 and hist[0]['note']['content'].startswith('Shopping\nmilk, eggs'), f'replaced version kept in history {[h["note"]["content"] for h in hist]}')
 
     # Phone layout, same storage
     ph = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2)
@@ -134,9 +140,19 @@ with sync_playwright() as p:
     pg.goto(URL); pg.wait_for_selector('#noteList')
     pg.click('#newButton'); pg.wait_for_function("document.activeElement && document.activeElement.classList.contains('cm-content')"); pg.keyboard.type('Phone note\nwritten on the phone https://example.com'); time.sleep(0.6)
     pg.screenshot(path=OUT + 'phone-editor.png')
+    # New note straight from an open note: the first is saved, typing goes on
+    pg.click('#editorNewButton'); time.sleep(0.2)
+    check(pg.evaluate("() => document.activeElement && document.activeElement.classList.contains('cm-content')"), 'phone: + in the note keeps the keyboard (editor focused)')
+    pg.keyboard.type('Second phone note'); time.sleep(0.8)
+    check(pg.evaluate('() => window.__notesEditorView.state.doc.toString()') == 'Second phone note', 'phone: typing goes into the new note')
+    pg.click('#editorNewButton'); time.sleep(0.2); pg.click('#editorNewButton'); time.sleep(0.6)
+    pg.click('#backButton'); time.sleep(0.4)
+    check(pg.locator('.note-title', has_text=re.compile('^Phone note$')).count() == 1 and pg.locator('.note-title', has_text=re.compile('^Second phone note$')).count() == 1, 'phone: both notes kept')
+    check(pg.locator('.note-row', has_text='New note').count() == 0, 'phone: empty notes from repeated + are discarded')
+    pg.locator('.note-row', has_text='Phone note').first.click(); time.sleep(0.3)
     pg.click('#backButton'); time.sleep(0.4)
     check(pg.locator('#listPane').is_visible() and not pg.locator('#editorPane').is_visible(), 'phone: back returns to list')
-    pg.locator('.note-row', has_text='Phone note').click(); time.sleep(0.3)
+    pg.locator('.note-row', has_text=re.compile('^Phone note')).first.click(); time.sleep(0.3)
     pg.reload(); pg.wait_for_selector('#noteList', state='attached'); time.sleep(1)
     check(pg.locator('#editorPane').is_visible(), 'phone: app reopens on the note that was open')
     pg.click('#backButton'); time.sleep(0.3)

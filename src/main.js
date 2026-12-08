@@ -201,15 +201,19 @@ async function addTombstone(note) {
 }
 
 async function leaveCurrent() {
-  const note = state.notes.get(state.current);
-  if (!note) return;
+  if (!state.notes.get(state.current)) return;
   await flushAll();
-  // A new note left empty is discarded, so stray taps on + leave no litter.
-  // (A note that was already synced is kept, even if emptied.)
-  if (!note.deleted && !note.rev && note.content.trim() === '') {
-    state.notes.delete(note.id);
-    dirtyNotes.delete(note.id);
-    await store.deleteNoteForever(note.id);
+  await discardIfEmpty(state.current);
+}
+
+// A new note left empty is discarded, so stray taps on + leave no litter.
+// (A note that was already synced is kept, even if emptied.)
+async function discardIfEmpty(id) {
+  const note = state.notes.get(id);
+  if (note && !note.deleted && !note.rev && note.content.trim() === '') {
+    state.notes.delete(id);
+    dirtyNotes.delete(id);
+    await store.deleteNoteForever(id);
   }
 }
 
@@ -230,16 +234,31 @@ async function openNote(id, { user = false, focus = user } = {}) {
   if (focus && state.view === 'all' && !narrow.matches) editor.focus();
 }
 
+// Start a new note at once, even while another is open: the open note is
+// saved (and discarded if empty) in the background. The switch happens
+// synchronously, inside the tap, so the phone keeps or opens its keyboard.
 async function newNote() {
-  if (state.view === 'trash') setView('all');
+  if (state.view === 'trash') await setView('all');
   state.query = '';
   searchEl.value = '';
-  await leaveCurrent();
+  const prevId = state.notes.has(state.current) ? state.current : null;
+  const prevPos = prevId ? editor.getPosition() : null;
+  clearTimeout(posTimer);
   const note = createNote();
+  note.device = sync.me;
   state.notes.set(note.id, note);
-  state.current = null;
-  await openNote(note.id, { user: true });
+  state.current = note.id;
+  editor.load('', null);
+  renderList(); // shows the editor if no note was open
+  if (narrow.matches) showEditorPane();
   editor.focus();
+  store.putKV('lastOpen', note.id);
+  if (prevId) {
+    await store.putPosition(prevId, prevPos);
+    await flushNotes();
+    await discardIfEmpty(prevId);
+    renderList();
+  }
 }
 
 function togglePin(id) {
@@ -332,6 +351,7 @@ async function setView(view) {
   if (view === state.view) return closeSidebar();
   await leaveCurrent();
   state.view = view;
+  app.classList.toggle('trash-view', view === 'trash');
   state.current = null;
   document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $('newButton').hidden = view === 'trash';
@@ -482,6 +502,9 @@ $('menuButton').addEventListener('click', openSidebar);
 $('scrim').addEventListener('click', closeSidebar);
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 $('newButton').addEventListener('click', newNote);
+$('editorNewButton').addEventListener('click', newNote);
+// Keep the editor (and the phone keyboard) focused when tapping these.
+for (const id of ['newButton', 'editorNewButton']) $(id).addEventListener('mousedown', (e) => e.preventDefault());
 $('backButton').addEventListener('click', async () => {
   showListPane();
   editor.blur();

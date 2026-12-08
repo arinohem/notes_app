@@ -130,6 +130,7 @@ def device(browser, name, **ctx):
     c.route('https://notify.dropboxapi.com/**', fake.handle)
     p = c.new_page()
     p.on('pageerror', lambda e: print('PAGE ERROR', name, e))
+    p.on('console', lambda m: m.type in ('error', 'warning') and print('CONSOLE', name, m.text))
     p.goto(URL); p.wait_for_selector('#noteList', state='attached')
     p.evaluate(SET_KV, ['dropboxTokens', {'access': 'tok', 'expiresAt': 9e15, 'refresh': 'r'}])
     p.evaluate(SET_KV, ['deviceName', name])
@@ -198,8 +199,13 @@ with sync_playwright() as pw:
 
     # Change ranking on B: iPhone first
     B.click('#menuButton'); B.click('#settingsButton'); time.sleep(0.3)
-    B.locator('#deviceList li', has_text='iPhone').locator('button', has_text='↑').click(); time.sleep(0.5)
-    devs = json.loads(fake.files['/devices.json'][0])['devices']
+    B.locator('#deviceList li', has_text='iPhone').locator('button', has_text='↑').click()
+    for _ in range(25):
+        devs = json.loads(fake.files['/devices.json'][0])['devices']
+        if devs[0]['name'] == 'iPhone':
+            break
+        B.wait_for_timeout(200)  # lets Playwright serve the fake Dropbox meanwhile
+    print('  devices now:', [d['name'] for d in devs], '| list shown:', B.eval_on_selector_all('#deviceList li span', 'e => e.map(x => x.textContent)'), '| toast:', B.text_content('#toast'))
     check([d['name'] for d in devs] == ['iPhone', 'Laptop'], 'ranking changed from settings')
     B.click('#settingsClose')
 

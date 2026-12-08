@@ -107,16 +107,27 @@ export function createSync(app) {
     }
   }
 
+  // Save a new priority order. If the list changed meanwhile (for example a
+  // new device joined), apply the chosen order to the current list and retry.
   async function saveRanking(list) {
-    try {
-      const r = await dbx.writeJson(DEVICES_PATH, { devices: list }, s.devicesRev);
-      s.devices = list;
-      s.devicesRev = r.rev;
-      await store.putKV('devices', list);
-    } catch (e) {
-      if (!e.conflict) throw e;
-      await loadDevices(); // changed elsewhere: show the current list
-      app.toast('The device list changed on another device; showing the current one.');
+    const order = list.map((d) => d.id);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const { data, rev } = await dbx.readJson(DEVICES_PATH);
+      const current = Array.isArray(data?.devices) ? data.devices : list;
+      const pos = (d) => (order.includes(d.id) ? order.indexOf(d.id) : order.length);
+      const next = [...current].sort((a, b) => pos(a) - pos(b));
+      try {
+        const r = await dbx.writeJson(DEVICES_PATH, { devices: next }, rev);
+        s.devices = next;
+        s.devicesRev = r.rev;
+        await store.putKV('devices', next);
+        break;
+      } catch (e) {
+        if (!e.conflict) {
+          app.toast(`Could not save the new order: ${e.message}`, 6000);
+          break;
+        }
+      }
     }
     renderSettings();
   }

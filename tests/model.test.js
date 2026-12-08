@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { titleOf, previewOf, matches, sortNotes, visibleNotes, fold } from '../src/model.js';
 import { exportPayload, mergeImport } from '../src/backup.js';
-import { trimUrl, hrefOf, lineDir, URL_RE } from '../src/editor-pure.js';
+import { trimUrl, hrefOf, lineDir, URL_RE, listEnter } from '../src/editor-pure.js';
 
 const n = (id, content, extra = {}) => ({ id, content, created: 0, modified: 0, pinned: false, deleted: false, deletedAt: null, tags: [], ...extra });
 
@@ -67,5 +67,23 @@ describe('links and text direction', () => {
     expect(lineDir('1. שלום')).toBe('rtl');
     expect(lineDir('Hello שלום')).toBe('ltr');
     expect(lineDir('123')).toBe('ltr');
+  });
+});
+
+describe('lists', () => {
+  it('continues bullets, numbers and checkboxes', () => {
+    expect(listEnter('- milk').prefix).toBe('- ');
+    expect(listEnter('  * eggs').prefix).toBe('  * ');
+    expect(listEnter('• pane').prefix).toBe('• ');
+    expect(listEnter('- [x] done').prefix).toBe('- [ ] ');
+    expect(listEnter('9. nine').prefix).toBe('10. ');
+    expect(listEnter('3) three').prefix).toBe('4) ');
+  });
+  it('ends the list on an empty item and ignores ordinary lines', () => {
+    expect(listEnter('- ').end).toBe(true);
+    expect(listEnter('12. ').end).toBe(true);
+    expect(listEnter('Shopping')).toBeNull();
+    expect(listEnter('-5 degrees')).toBeNull();
+    expect(listEnter('2026 was a year')).toBeNull();
   });
 });

@@ -97,6 +97,9 @@ loses text silently.
   the editor avoids needless DOM marks (no selection-match highlighting).
   If underlines remain unreliable, the fallback is a plain textarea on
   touch devices.
+- Lists: Enter on a line starting with "- ", "* ", "• ", "- [ ] ", "1. " or
+  "1) " starts the next item (numbers count up; a ticked box becomes "[ ]");
+  Enter on an empty item removes the marker and ends the list. Always on.
 - Sync runs: on start and on return to the app; 2.5 s after a change; when
   Dropbox's change notification fires (while the app is open); when the
   connection returns; and on demand (Sync now / Force sync).

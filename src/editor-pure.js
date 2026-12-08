@@ -22,3 +22,29 @@ export function lineDir(text) {
   const m = text.match(STRONG);
   return m && RTL.test(m[0]) ? 'rtl' : 'ltr';
 }
+
+// ---- Lists ---------------------------------------------------------------
+// "- item", "* item", "• item", "- [ ] task", "1. item", "1) item".
+const BULLET = /^(\s*)([-*•])(\s+)(\[[ xX]\]\s+)?/;
+const NUMBER = /^(\s*)(\d+)([.)])(\s+)/;
+
+// What pressing Enter should do on a list line.
+// Returns null (not a list line: plain Enter),
+// {end: true, markerEnd} (empty item: remove the marker, ending the list),
+// or {prefix, markerEnd} (start the next item with this prefix).
+export function listEnter(lineText) {
+  let m = lineText.match(NUMBER);
+  if (m) {
+    const markerEnd = m[0].length;
+    if (lineText.slice(markerEnd).trim() === '') return { end: true, markerEnd };
+    return { prefix: `${m[1]}${Number(m[2]) + 1}${m[3]}${m[4]}`, markerEnd };
+  }
+  m = lineText.match(BULLET);
+  if (m) {
+    const markerEnd = m[0].length;
+    if (lineText.slice(markerEnd).trim() === '') return { end: true, markerEnd };
+    const box = m[4] ? '[ ] ' : '';
+    return { prefix: `${m[1]}${m[2]}${m[3]}${box}`, markerEnd };
+  }
+  return null;
+}

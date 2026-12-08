@@ -96,10 +96,16 @@ with sync_playwright() as p:
     time.sleep(0.8)
     check(page.locator('.note-row', has_text='Quick note').count() == 1 and 'bread' in page.locator('.note-row', has_text='Shopping').text_content(), 'desktop: + mid-typing saves the old note and starts a new one')
 
+    # Lists continue on Enter; Enter on an empty item ends the list
+    page.click('#newButton'); page.wait_for_function("document.activeElement && document.activeElement.classList.contains('cm-content')")
+    page.keyboard.type('Lists\n- milk\neggs\n\nafter\n1. one\ntwo\n\nend')
+    got = page.evaluate('() => window.__notesEditorView.state.doc.toString()')
+    check(got == 'Lists\n- milk\n- eggs\nafter\n1. one\n2. two\nend', f'lists continue and end ({got!r})')
+
     # Search
     page.fill('#search', 'citta'); time.sleep(0.2)
     check(page.locator('.note-row').count() == 0, 'search with no match shows nothing')
-    page.fill('#search', 'MILK'); time.sleep(0.2)
+    page.fill('#search', 'SHOPPING'); time.sleep(0.2)
     check(page.locator('.note-row').count() == 1, 'search is case-insensitive')
     page.fill('#search', '')
 
@@ -145,6 +151,9 @@ with sync_playwright() as p:
     check(pg.evaluate("() => document.activeElement && document.activeElement.classList.contains('cm-content')"), 'phone: + in the note keeps the keyboard (editor focused)')
     pg.keyboard.type('Second phone note'); time.sleep(0.8)
     check(pg.evaluate('() => window.__notesEditorView.state.doc.toString()') == 'Second phone note', 'phone: typing goes into the new note')
+    pg.click('#editorNewButton'); time.sleep(0.2)
+    pg.keyboard.type('Phone list\n- a\nb'); time.sleep(0.2)
+    check(pg.evaluate('() => window.__notesEditorView.state.doc.toString()') == 'Phone list\n- a\n- b', 'phone: list continues')
     pg.click('#editorNewButton'); time.sleep(0.2); pg.click('#editorNewButton'); time.sleep(0.6)
     pg.click('#backButton'); time.sleep(0.4)
     check(pg.locator('.note-title', has_text=re.compile('^Phone note$')).count() == 1 and pg.locator('.note-title', has_text=re.compile('^Second phone note$')).count() == 1, 'phone: both notes kept')

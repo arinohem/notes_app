@@ -100,7 +100,15 @@ with sync_playwright() as p:
     page.click('#newButton'); page.wait_for_function("document.activeElement && document.activeElement.classList.contains('cm-content')")
     page.keyboard.type('Lists\n- milk\neggs\n\nafter\n1. one\ntwo\n\nend')
     got = page.evaluate('() => window.__notesEditorView.state.doc.toString()')
-    check(got == 'Lists\n- milk\n- eggs\nafter\n1. one\n2. two\nend', f'lists continue and end ({got!r})')
+    check(got == 'Lists\n- Milk\n- Eggs\nafter\n1. One\n2. Two\nend', f'lists continue and end ({got!r})')
+
+    # Return arriving as a text change (as from the iPhone keyboard), not a key
+    page.click('#newButton'); page.wait_for_function("document.activeElement && document.activeElement.classList.contains('cm-content')")
+    page.keyboard.type('Dom list\n- one')
+    page.evaluate("() => document.execCommand('insertParagraph')"); time.sleep(0.2)
+    page.evaluate("() => document.execCommand('insertText', false, 'two')"); time.sleep(0.2)
+    got = page.evaluate('() => window.__notesEditorView.state.doc.toString()')
+    check(got == 'Dom list\n- One\n- Two', f'list continues when Return comes as a text change ({got!r})')
 
     # Search
     page.fill('#search', 'citta'); time.sleep(0.2)
@@ -153,7 +161,7 @@ with sync_playwright() as p:
     check(pg.evaluate('() => window.__notesEditorView.state.doc.toString()') == 'Second phone note', 'phone: typing goes into the new note')
     pg.click('#editorNewButton'); time.sleep(0.2)
     pg.keyboard.type('Phone list\n- a\nb'); time.sleep(0.2)
-    check(pg.evaluate('() => window.__notesEditorView.state.doc.toString()') == 'Phone list\n- a\n- b', 'phone: list continues')
+    check(pg.evaluate('() => window.__notesEditorView.state.doc.toString()') == 'Phone list\n- A\n- B', 'phone: list continues')
     pg.click('#editorNewButton'); time.sleep(0.2); pg.click('#editorNewButton'); time.sleep(0.6)
     pg.click('#backButton'); time.sleep(0.4)
     check(pg.locator('.note-title', has_text=re.compile('^Phone note$')).count() == 1 and pg.locator('.note-title', has_text=re.compile('^Second phone note$')).count() == 1, 'phone: both notes kept')

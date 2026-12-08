@@ -100,6 +100,11 @@ loses text silently.
 - Lists: Enter on a line starting with "- ", "* ", "• ", "- [ ] ", "1. " or
   "1) " starts the next item (numbers count up; a ticked box becomes "[ ]");
   Enter on an empty item removes the marker and ends the list. Always on.
+  Implemented as a filter on edits (src/list-input.js), not as a key
+  binding, because on the iPhone Return often reaches the editor as a text
+  change (e.g. together with an autocorrected word), not as a key press.
+- The first letter (or suggested word) typed after a list marker is
+  capitalised. If the user deletes that capital, the item is left as typed.
 - Sync runs: on start and on return to the app; 2.5 s after a change; when
   Dropbox's change notification fires (while the app is open); when the
   connection returns; and on demand (Sync now / Force sync).

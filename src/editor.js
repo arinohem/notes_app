@@ -6,7 +6,8 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, Decoration, MatchDecorator, ViewPlugin, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { searchKeymap } from '@codemirror/search';
-import { URL_RE, trimUrl, hrefOf, lineDir, listEnter } from './editor-pure.js';
+import { URL_RE, trimUrl, hrefOf, lineDir } from './editor-pure.js';
+import { listInput } from './list-input.js';
 
 // ---- Links ---------------------------------------------------------------
 
@@ -84,25 +85,6 @@ const dirPlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
-// ---- Lists: Enter continues a "-" or numbered list ---------------------------
-
-function continueList(view) {
-  const { state } = view;
-  const sel = state.selection.main;
-  if (!sel.empty) return false;
-  const line = state.doc.lineAt(sel.head);
-  const info = listEnter(line.text);
-  if (!info || sel.head - line.from < info.markerEnd) return false; // cursor inside the marker: plain Enter
-  if (info.end) {
-    // Enter on an empty item ends the list: the marker goes, the line stays empty.
-    view.dispatch({ changes: { from: line.from, to: line.to, insert: '' }, selection: { anchor: line.from }, userEvent: 'input' });
-    return true;
-  }
-  const insert = '\n' + info.prefix;
-  view.dispatch({ changes: { from: sel.head, insert }, selection: { anchor: sel.head + insert.length }, scrollIntoView: true, userEvent: 'input' });
-  return true;
-}
-
 // ---- Editor --------------------------------------------------------------
 
 export function createEditor(parent, { onChange, onPosition, onBlur, linkButton }) {
@@ -139,7 +121,8 @@ export function createEditor(parent, { onChange, onPosition, onBlur, linkButton 
     EditorView.lineWrapping,
     EditorView.perLineTextDirection.of(true),
     EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
-    keymap.of([{ key: 'Enter', run: continueList }, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+    keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+    listInput,
     linkPlugin,
     linkClick,
     dirPlugin,

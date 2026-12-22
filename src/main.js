@@ -6,6 +6,7 @@ import { exportPayload, mergeImport } from './backup.js';
 import { registerSW } from 'virtual:pwa-register';
 import { createSync } from './sync-ui.js';
 import { isDirty } from './sync-core.js';
+import { saveBeforeClose } from './platform.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -37,7 +38,12 @@ async function flushNotes() {
   clearTimeout(saveTimer);
   const ids = [...dirtyNotes];
   dirtyNotes.clear();
-  await Promise.all(ids.map((id) => state.notes.get(id) && store.putNote(state.notes.get(id))));
+  try {
+    await Promise.all(ids.map((id) => state.notes.get(id) && store.putNote(state.notes.get(id))));
+  } catch (e) {
+    ids.forEach((id) => dirtyNotes.add(id)); // still unsaved: try again next time
+    throw e;
+  }
   renderSaveState();
 }
 
@@ -55,6 +61,7 @@ const flushAll = () => Promise.all([flushNotes(), flushPosition()]);
 
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flushAll());
 window.addEventListener('pagehide', flushAll);
+saveBeforeClose(flushAll);
 
 // ---- Editor ----------------------------------------------------------------
 

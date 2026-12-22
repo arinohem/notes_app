@@ -3,6 +3,7 @@
 
 import { DROPBOX_APP_KEY } from './config.js';
 import { ConflictError, CursorReset } from './sync-core.js';
+import { IS_DESKTOP, DESKTOP_REDIRECT, signInInBrowser } from './platform.js';
 
 const AUTH_URL = 'https://www.dropbox.com/oauth2/authorize';
 const TOKEN_URL = 'https://api.dropboxapi.com/oauth2/token';
@@ -16,7 +17,7 @@ export class NeedsSignIn extends Error {
   }
 }
 
-export const redirectUri = () => location.origin + import.meta.env.BASE_URL;
+export const redirectUri = () => (IS_DESKTOP ? DESKTOP_REDIRECT : location.origin + import.meta.env.BASE_URL);
 export const isConfigured = () => !!DROPBOX_APP_KEY;
 
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -35,11 +36,12 @@ export function createDropbox({ loadTokens, saveTokens }) {
     return tokens;
   }
 
+  // Web: leaves the page; finishSignIn completes the sign-in on return.
+  // Desktop: completes it here, with the same results as finishSignIn.
   async function beginSignIn() {
     const verifier = randomString(48);
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     const state = randomString(16);
-    localStorage.setItem('notes_app_pkce', JSON.stringify({ verifier, state }));
     const q = new URLSearchParams({
       client_id: DROPBOX_APP_KEY,
       response_type: 'code',
@@ -49,20 +51,30 @@ export function createDropbox({ loadTokens, saveTokens }) {
       redirect_uri: redirectUri(),
       state,
     });
+    if (IS_DESKTOP) {
+      const answer = await signInInBrowser(`${AUTH_URL}?${q}`, state);
+      return answer === null ? false : completeSignIn(new URLSearchParams(answer), { verifier, state });
+    }
+    localStorage.setItem('notes_app_pkce', JSON.stringify({ verifier, state }));
     location.assign(`${AUTH_URL}?${q}`);
   }
 
   // Called at start-up: completes a sign-in if Dropbox just sent us back.
   // Returns true (signed in), false (nothing to do) or an error message.
   async function finishSignIn() {
+    if (IS_DESKTOP) return false;
     const params = new URLSearchParams(location.search);
-    const code = params.get('code');
-    const err = params.get('error_description') || params.get('error');
-    if (!code && !err) return false;
+    if (!params.get('code') && !params.get('error_description') && !params.get('error')) return false;
     history.replaceState(null, '', redirectUri());
-    if (err) return `Dropbox: ${err}`;
     const saved = JSON.parse(localStorage.getItem('notes_app_pkce') || 'null');
     localStorage.removeItem('notes_app_pkce');
+    return completeSignIn(params, saved);
+  }
+
+  async function completeSignIn(params, saved) {
+    const code = params.get('code');
+    const err = params.get('error_description') || params.get('error');
+    if (err) return `Dropbox: ${err}`;
     if (!saved || saved.state !== params.get('state')) return 'Sign-in could not be verified (state mismatch). Please try again.';
     const res = await fetch(TOKEN_URL, {
       method: 'POST',

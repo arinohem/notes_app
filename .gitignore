@@ -1,2 +1,5 @@
 node_modules/
 dev-dist/
+dist-desktop/
+src-tauri/target/
+src-tauri/gen/

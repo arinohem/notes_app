@@ -8,6 +8,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { searchKeymap } from '@codemirror/search';
 import { URL_RE, trimUrl, hrefOf, lineDir } from './editor-pure.js';
 import { listInput } from './list-input.js';
+import { openExternal } from './platform.js';
 
 // ---- Links ---------------------------------------------------------------
 
@@ -42,15 +43,13 @@ export function linkAt(state, pos) {
   return null;
 }
 
-const openUrl = (href) => window.open(href, '_blank', 'noopener');
-
 // Ctrl/Cmd-click opens a link at once.
 const linkClick = EditorView.domEventHandlers({
   mousedown(e) {
     const el = e.target.closest?.('.cm-link');
     if (el && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      openUrl(el.dataset.url);
+      openExternal(el.dataset.url);
       return true;
     }
     return false;
@@ -112,7 +111,7 @@ export function createEditor(parent, { onChange, onPosition, onBlur, linkButton 
 
   linkButton.addEventListener('mousedown', (e) => e.preventDefault()); // keep editor focus
   linkButton.addEventListener('click', () => {
-    if (linkButton.dataset.href) openUrl(linkButton.dataset.href);
+    if (linkButton.dataset.href) openExternal(linkButton.dataset.href);
   });
 
   const extensions = [

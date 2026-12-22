@@ -5,11 +5,13 @@ import * as store from './store.js';
 import { createDropbox, isConfigured, NeedsSignIn } from './dropbox.js';
 import { syncOnce, isDirty } from './sync-core.js';
 import { newId, titleOf, formatDate } from './model.js';
+import { IS_DESKTOP } from './platform.js';
 
 const DEVICES_PATH = '/devices.json';
 const $ = (id) => document.getElementById(id);
 
 function guessDeviceName() {
+  if (IS_DESKTOP) return 'Windows app';
   const ua = navigator.userAgent;
   if (/iPhone/.test(ua)) return 'iPhone';
   if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
@@ -346,7 +348,32 @@ export function createSync(app) {
     $('syncMenu').hidden = true;
     if (!isConfigured()) return;
     await app.flush();
-    await dbx.beginSignIn(); // leaves the page; we come back with a code
+    if (!IS_DESKTOP) return dbx.beginSignIn(); // leaves the page; we come back with a code
+    $('settingsDialog').close(); // it would cover the messages
+    app.toast('Your browser is opening. Allow access on the Dropbox page, then come back here.', 10_000);
+    const done = await dbx.beginSignIn().catch((e) => `Could not connect to Dropbox: ${e?.message || e}`);
+    if (done === false) return; // replaced by a newer attempt
+    await signInDone(done);
+    if (done !== true) return;
+    setStatus('idle');
+    renderSettings();
+    run({ full: true });
+  }
+
+  // done: true (signed in), false (nothing happened) or an error message.
+  async function signInDone(done) {
+    if (typeof done === 'string') app.toast(done, 8000);
+    s.signedIn = await dbx.isSignedIn();
+    if (done === true) {
+      try {
+        const acc = await dbx.account();
+        s.account = acc.email;
+        await store.putKV('dropboxAccount', acc.email);
+      } catch {
+        /* not essential */
+      }
+      app.toast('Connected to Dropbox. Syncing…');
+    } else s.account = await store.getKV('dropboxAccount');
   }
 
   // ---- Start ---------------------------------------------------------------------
@@ -358,19 +385,7 @@ export function createSync(app) {
     s.devices = (await store.getKV('devices')) || [];
     s.lastSync = (await store.getKV('lastSync')) || null;
     if (isConfigured()) {
-      const done = await dbx.finishSignIn().catch((e) => e.message);
-      if (typeof done === 'string') app.toast(done, 8000);
-      s.signedIn = await dbx.isSignedIn();
-      if (done === true) {
-        try {
-          const acc = await dbx.account();
-          s.account = acc.email;
-          await store.putKV('dropboxAccount', acc.email);
-        } catch {
-          /* not essential */
-        }
-        app.toast('Connected to Dropbox. Syncing…');
-      } else s.account = await store.getKV('dropboxAccount');
+      await signInDone(await dbx.finishSignIn().catch((e) => e.message));
     }
     setStatus(s.signedIn ? 'idle' : 'off');
     if (s.signedIn) run({ full: true });

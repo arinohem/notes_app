@@ -116,7 +116,19 @@ loses text silently.
 - `strict_conflict`, `delete_v2` with `parent_rev`, and the longpoll endpoint
   behave as the code expects.
 
-## Next: standalone Windows app (decided Dec 2026, not started)
+## Next: standalone Windows app (decided Dec 2026, in progress)
+Status: the Tauri 2 app builds and runs with its own window, window state,
+single instance, links in the default browser, and saving on close
+(`src-tauri/`, `src/platform.js`). Dropbox sign-in works with the real Dropbox
+(first connected 22 Dec 2026). Still to check: that the sign-in lasts (see "To
+verify"). Still to do: auto-update.
+
+Sign-in (decided Dec 2026: automatic return, not a pasted code): the Dropbox
+page opens in the default browser and answers to `http://localhost:47823/`,
+where the app listens only during a sign-in (`src-tauri/src/signin.rs`).
+Shemuel must add that exact address, with the final slash, in the Dropbox App
+Console (Settings tab, Redirect URIs), keeping the web app's address there.
+
 Why: as an installed Chrome web app, the Notes window is part of Chrome and
 closes whenever Chrome stops (restart for an update, crash, quit). Shemuel
 wants it independent of the browser.

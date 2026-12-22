@@ -115,3 +115,28 @@ loses text silently.
   reconnect).
 - `strict_conflict`, `delete_v2` with `parent_rev`, and the longpoll endpoint
   behave as the code expects.
+
+## Next: standalone Windows app (decided Dec 2026, not started)
+Why: as an installed Chrome web app, the Notes window is part of Chrome and
+closes whenever Chrome stops (restart for an update, crash, quit). Shemuel
+wants it independent of the browser.
+
+Requirements:
+- Own program and process on Windows, pinned to the taskbar; must not close
+  unless he closes it.
+- Links in notes open in the Windows default browser (not necessarily Chrome).
+- Same code base as the web app; the iPhone web app stays as it is.
+- Updates without reinstalling by hand (an auto-update mechanism).
+- Dropbox sign-in reworked for a desktop program (the web redirect to
+  GitHub Pages does not apply). Any new redirect address must be added in the
+  Dropbox App Console (Settings tab, Redirect URIs) by Shemuel.
+- Notes reach the new app through Dropbox; before switching, let the Chrome
+  app finish syncing so nothing stays behind in it.
+- Build and test on the Windows laptop with Claude Code.
+
+Proposed approach (to verify before building): Tauri (uses the WebView2
+runtime that ships with Windows 10 1803+ and 11), with its plugins for opening
+links in the default browser, auto-update, single instance and window state.
+Windows build prerequisites per v2.tauri.app/start/prerequisites: Microsoft
+C++ Build Tools ("Desktop development with C++"), Rust via rustup with the
+MSVC toolchain (`rustup default stable-msvc`), Node.js LTS.

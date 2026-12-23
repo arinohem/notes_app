@@ -95,6 +95,7 @@
       <section>
         <h3>This device</h3>
         <label>Name <input id="deviceName" type="text" maxlength="40" /></label>
+        <p class="hint" id="appVersion" hidden></p>
       </section>
       <section id="rankingBlock">
         <h3>Which device wins a conflict</h3>
@@ -104,7 +105,7 @@
       <div class="dialog-actions"><button class="text-btn" id="settingsClose">Done</button></div>
     </dialog>
     <div id="toast" role="status" hidden></div>
-    <div id="updateBanner" hidden>A new version is available. <button id="updateButton" class="text-btn">Reload</button></div>
+    <div id="updateBanner" hidden><span id="updateText">A new version is available.</span> <button id="updateButton" class="text-btn">Reload</button></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Notes Test",
+  "mainBinaryName": "notes_app_test",
+  "identifier": "io.github.arinohem.notes-app.test",
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "http://localhost:47824/latest.json"
+      ],
+      "dangerousInsecureTransportProtocol": true
+    }
+  }
+}

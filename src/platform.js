@@ -41,3 +41,46 @@ export async function saveBeforeClose(flush) {
     }
   });
 }
+
+// ---- Updates of the desktop app --------------------------------------------
+// The app reads desktop-release/latest.json from the GitHub repository. Only
+// installers signed with the private key that matches "pubkey" in
+// tauri.conf.json are accepted (see scripts/release-desktop.mjs).
+
+export async function desktopVersion() {
+  const { getVersion } = await import('@tauri-apps/api/app');
+  return getVersion();
+}
+
+// Calls onAvailable(version) once a newer version exists: looks at start and
+// then every few hours, because the app may stay open for days.
+export async function watchForUpdates(onAvailable) {
+  if (!IS_DESKTOP) return;
+  try {
+    const { check } = await import('@tauri-apps/plugin-updater');
+    const update = await check({ timeout: 30_000 });
+    if (update) return onAvailable(update.version);
+  } catch (e) {
+    console.warn('Update check failed:', e); // usually offline: try again later
+  }
+  setTimeout(() => watchForUpdates(onAvailable), 6 * 60 * 60 * 1000);
+}
+
+// Download first, while the user can go on writing. Then stop input, save
+// everything, and only then install: Windows closes the app at that moment
+// and the installer starts the new version.
+export async function installUpdate(flush) {
+  const { check } = await import('@tauri-apps/plugin-updater');
+  const update = await check({ timeout: 30_000 }); // the newest one, even if the notice is old
+  if (!update) throw new Error('no newer version found');
+  await update.download(undefined, { timeout: 10 * 60_000 });
+  const page = document.getElementById('app');
+  page.inert = true;
+  try {
+    await flush();
+    await update.install();
+  } catch (e) {
+    page.inert = false;
+    throw e;
+  }
+}

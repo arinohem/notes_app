@@ -18,6 +18,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(signin::SignIn::default())
         .invoke_handler(tauri::generate_handler![signin::sign_in_listen, signin::sign_in_wait])
         .run(tauri::generate_context!())

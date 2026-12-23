@@ -6,7 +6,7 @@ import { exportPayload, mergeImport } from './backup.js';
 import { registerSW } from 'virtual:pwa-register';
 import { createSync } from './sync-ui.js';
 import { isDirty } from './sync-core.js';
-import { saveBeforeClose } from './platform.js';
+import { IS_DESKTOP, saveBeforeClose, desktopVersion, watchForUpdates, installUpdate } from './platform.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -562,9 +562,34 @@ const updateSW = registerSW({
   },
 });
 $('updateButton').addEventListener('click', async () => {
+  if (IS_DESKTOP) return updateDesktop();
   await flushAll();
   updateSW(true);
 });
+
+async function updateDesktop() {
+  const button = $('updateButton');
+  button.disabled = true;
+  $('updateText').textContent = 'Downloading the new version…';
+  try {
+    await installUpdate(flushAll); // on success the app closes and restarts
+  } catch (e) {
+    $('updateText').textContent = `The update was not installed (${e?.message || e}).`;
+    button.textContent = 'Try again';
+    button.disabled = false;
+  }
+}
+watchForUpdates((version) => {
+  $('updateText').textContent = `Notes ${version} is available.`;
+  $('updateButton').textContent = 'Update and restart';
+  $('updateBanner').hidden = false;
+});
+if (IS_DESKTOP) {
+  desktopVersion().then((v) => {
+    $('appVersion').textContent = `Notes for Windows, version ${v}`;
+    $('appVersion').hidden = false;
+  });
+}
 
 // ---- Start -----------------------------------------------------------------
 

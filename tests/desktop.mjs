@@ -1,81 +1,12 @@
-// Checks the built Windows app itself (run after `npm run tauri build`):
-//   node tests/desktop.mjs
-// It drives the real window through WebView2's debugging port, and refuses to
-// run if the app already has local data, so it can never touch real notes.
+// Checks the desktop app itself, as "Notes Test" (see app-driver.mjs):
+//   npm run build:test-app && node tests/desktop.mjs
 
-import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { sleep, check, failures, until, start, exited, pressX, connect, requireCleanState, removeTestData } from './app-driver.mjs';
 
-const EXE = resolve('src-tauri/target/release/notes_app.exe');
-const DATA = ['LOCALAPPDATA', 'APPDATA'].map((v) => join(process.env[v], 'io.github.arinohem.notes-app'));
-const PORT = 9333;
+const EXE = resolve('src-tauri/target/release/notes_app_test.exe');
 const OPEN_LINK = process.argv.includes('--open-link'); // opens example.com in the browser
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let failed = 0;
-const check = (ok, msg) => {
-  console.log((ok ? 'OK   ' : 'FAIL ') + msg);
-  if (!ok) failed++;
-};
-async function until(fn, what, ms = 15000) {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = await Promise.resolve().then(fn).catch(() => null);
-    if (v) return v;
-    if (Date.now() > end) throw new Error(`Timed out: ${what}`);
-    await sleep(100);
-  }
-}
-
-const start = () => {
-  const p = spawn(EXE, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` }, stdio: 'ignore' });
-  p.done = new Promise((r) => p.on('exit', (code) => r({ code })));
-  return p;
-};
-const exited = (p, ms) => Promise.race([p.done, sleep(ms).then(() => null)]);
-const ps = (script) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' }).trim();
-// The same request Windows sends when the X button is clicked.
-const pressX = (p) => ps(`(Get-Process -Id ${p.pid}).CloseMainWindow()`);
-
-async function connect() {
-  const page = await until(async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((t) => t.type === 'page' && /tauri/.test(t.url)), 'the app page');
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r, j) => ((ws.onopen = r), (ws.onerror = j)));
-  const waiting = new Map();
-  const errors = [];
-  let n = 0;
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) waiting.get(m.id)?.(m);
-    else if (m.method === 'Fetch.requestPaused') onRequest(m.params);
-    else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-    else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text);
-  };
-  const send = (method, params = {}) => new Promise((r) => (waiting.set(++n, r), ws.send(JSON.stringify({ id: n, method, params }))));
-  const js = async (expression) => {
-    const { result } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
-    return result.result.value;
-  };
-  // Answer the app's Dropbox calls here: nothing reaches the real Dropbox.
-  let answer;
-  async function onRequest({ requestId, request }) {
-    const url = decodeURIComponent(request.url);
-    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, dropbox-api-arg', 'Access-Control-Expose-Headers': 'Dropbox-API-Result' };
-    const r = request.method === 'OPTIONS' ? {} : await answer(url, request);
-    const headers = { ...cors, 'Content-Type': 'application/json', ...r.headers };
-    send('Fetch.fulfillRequest', { requestId, responseCode: r.status || 200, responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })), body: Buffer.from(r.body ?? '').toString('base64') });
-  }
-  const intercept = (fn) => {
-    answer = fn;
-    return send('Fetch.enable', { patterns: [{ urlPattern: 'https://*dropbox*' }] });
-  };
-  await send('Runtime.enable');
-  await send('Log.enable');
-  await until(() => js(`!!window.__notesEditorView && document.readyState === 'complete'`), 'the editor');
-  return { js, send, errors, intercept, url: page.url };
-}
 
 // ---- Dropbox sign-in and first sync against a simulated Dropbox ------------
 const REDIRECT = 'http://localhost:47823/';
@@ -161,19 +92,18 @@ async function signInChecks(app, localText) {
   check(await fetch(REDIRECT).then(() => false, () => true), 'the app stops listening once connected');
 }
 
-if (!existsSync(EXE)) throw new Error('Build the app first: npm run tauri build');
-if (DATA.some(existsSync)) throw new Error(`The app already has data in ${DATA.filter(existsSync).join(' and ')}; not touching it.`);
-if (ps('@(Get-Process notes_app -ErrorAction SilentlyContinue).Count') !== '0') throw new Error('Notes is already running; close it first.');
+if (!existsSync(EXE)) throw new Error('Build the test app first: npm run build:test-app');
+requireCleanState();
 
 const running = [];
 try {
-  const a = start();
+  const a = start(EXE);
   running.push(a);
   let app = await connect();
   check(true, `the window opens (${app.url})`);
   await sleep(1000);
 
-  const second = start();
+  const second = start(EXE);
   running.push(second);
   check((await exited(second, 8000)) !== null && a.exitCode === null, 'a second start hands over to the open window');
 
@@ -198,7 +128,7 @@ try {
   pressX(a);
   check((await exited(a, 8000)) !== null, 'the X button closes the app');
 
-  const b = start();
+  const b = start(EXE);
   running.push(b);
   app = await connect();
   const back = await until(() => app.js(`window.__notesEditorView.state.doc.toString()`), 'the saved note').catch(() => '');
@@ -213,8 +143,7 @@ try {
 } finally {
   for (const p of running) if (p.exitCode === null) p.kill();
   await sleep(1500); // WebView2 releases its files shortly after
-  // Only this test's own data: we checked above that there was none before.
-  for (const d of DATA) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  removeTestData();
 }
-console.log(failed ? `${failed} problem(s)` : 'All desktop checks passed');
-process.exit(failed ? 1 : 0);
+console.log(failures() ? `${failures()} problem(s)` : 'All desktop checks passed');
+process.exit(failures() ? 1 : 0);

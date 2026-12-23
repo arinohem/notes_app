@@ -1,0 +1,11 @@
+{
+  "version": "1.1.0",
+  "notes": "Automatic updates",
+  "pub_date": "2026-12-22T22:00:30.581Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRamxuQ2lFWGo1L21ibUZqdnBFNjZUbUJIaWUvVmVNSVUwQWhxNDNML3lKendBa3lpZmdybDE1S0JVMVBaQWt4bFBqbUEwR085V2tHWG9xN3JKK3l0bG5sRUJIQmtPL0FJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTc2ODI5CWZpbGU6Tm90ZXNfMS4xLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuMS4wClU1bnR1ckJvOU1hUkxDenlBNzlyVDhwTktFQ1RmMmZFUWdqZ0Q3cVBYdWxXZUhjM3BTT3gxMW8xbGtqakxYU2daK0RlaVpHMVlWQlZpSHA5amF1dURBPT0K",
+      "url": "https://raw.githubusercontent.com/arinohem/notes_app/main/desktop-release/Notes_1.1.0_x64-setup.exe"
+    }
+  }
+}

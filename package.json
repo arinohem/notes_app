@@ -1,6 +1,6 @@
 {
   "name": "notes_app",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Simplenote-style notes with reliable Dropbox sync",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,8 @@
     "dev:desktop": "vite --mode desktop --port 5174 --strictPort",
     "build:desktop": "vite build --mode desktop",
     "tauri": "tauri",
+    "build:test-app": "tauri build --no-bundle --config src-tauri/tauri.test.conf.json",
+    "release:desktop": "node scripts/release-desktop.mjs",
     "test": "vitest run"
   },
   "repository": {
@@ -34,7 +36,8 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
     "@tauri-apps/api": "^2.13.0",
-    "@tauri-apps/plugin-opener": "^2.7.3"
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-updater": "^2.14.1"
   },
   "private": true,
   "type": "module"

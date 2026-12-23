@@ -121,7 +121,15 @@ Status: the Tauri 2 app builds and runs with its own window, window state,
 single instance, links in the default browser, and saving on close
 (`src-tauri/`, `src/platform.js`). Dropbox sign-in works with the real Dropbox
 (first connected 22 Dec 2026). Still to check: that the sign-in lasts (see "To
-verify"). Still to do: auto-update.
+verify"). Auto-update is built from version 1.1.0 on.
+
+Updates (decided Dec 2026): the app reads `desktop-release/latest.json` on
+`main` at start and every 6 hours, and offers "Update and restart"; it never
+updates unasked. It downloads first, then stops input, saves, and installs.
+Installers are signed; the private key is only in `~/.tauri/notes_app.key` on
+Shemuel's laptop and in Shemuel's backup. If it is lost, installed apps cannot
+update themselves and a new installer must be run by hand. The installers are
+kept in the repository (about 3 MB each) because publishing is then one push.
 
 Sign-in (decided Dec 2026: automatic return, not a pasted code): the Dropbox
 page opens in the default browser and answers to `http://localhost:47823/`,
